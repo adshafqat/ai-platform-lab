@@ -68,7 +68,7 @@ import requests
 # ---------------------------------------------------------------------------
 
 MAX_STEPS = 10            # hard stop so the agent can never loop forever
-TARGET_SOURCES = 3        # how many pages we aim to read (3-5)
+TARGET_SOURCES = 5        # how many pages we aim to read (3-5)
 MAX_SOURCES_TO_TRY = 5    # how many search results we will try, at most
 REQUEST_TIMEOUT = 15      # seconds for any one web request
 USER_AGENT = (
