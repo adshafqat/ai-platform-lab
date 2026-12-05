@@ -8,6 +8,9 @@ To rotate the root token, first generate a quorum of unseal keys. Then run vault
 
 ## Check Vault health
 Run vault status. Sealed should be false, and HA Mode should be active on one node.
+
+## Back up Vault
+Run vault operator raft snapshot save backup.snap and copy the file off the node.
 """
 
 KEY_STEP = "Then run vault operator generate-root -init"
