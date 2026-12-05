@@ -11,7 +11,7 @@ Run vault status. Sealed should be false, and HA Mode should be active on one no
 """
 
 KEY_STEP = "Then run vault operator generate-root -init"
-
+ 
 
 def fixed_chunks(text, size, overlap=0):
     chunks = []
