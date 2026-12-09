@@ -1,0 +1,70 @@
+import numpy as np
+from openai import OpenAI
+
+client = OpenAI(base_url="http://localhost:11434/v1", api_key="ollama")
+EMBED_MODEL = "nomic-embed-text"
+
+CHUNKS = [
+    {"source": "vault-prod-runbook.md", "section": "Check Vault health", "environment": "prod",
+     "text": "## Check Vault health\nRun vault status on vault-0 in the vault-prod namespace. Sealed should be false. If it is sealed, page the on-call key holders. Never restart the pod."},
+    {"source": "vault-dev-runbook.md", "section": "Check Vault health", "environment": "dev",
+     "text": "## Check Vault health\nRun vault status on vault-0 in the vault-dev namespace. Sealed should be false. If it is sealed, just delete the pod; dev data is throwaway."},
+    {"source": "vault-prod-runbook.md", "section": "Rotate the root token", "environment": "prod",
+     "text": "## Rotate the root token\nGenerate a quorum of unseal keys, then run vault operator generate-root -init and share the nonce with the key holders."},
+    {"source": "platform-prod-runbook.md", "section": "Pod keeps restarting", "environment": "prod",
+     "text": "## Pod keeps restarting\nRun oc describe pod and look for CrashLoopBackOff or OOMKilled. Check the last logs with oc logs --previous."},
+    {"source": "argocd-dev-notes.md", "section": "App out of sync", "environment": "dev",
+     "text": "## App out of sync\nIf an Argo CD app shows OutOfSync, check whether auto-sync is disabled, then sync it manually from the UI."},
+]
+
+
+def embed(texts):
+    response = client.embeddings.create(model=EMBED_MODEL, input=texts)
+    return [item.embedding for item in response.data]
+
+
+def cosine(a, b):
+    a = np.array(a)
+    b = np.array(b)
+    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+
+def build_store(chunks):
+    vectors = embed(["search_document: " + chunk["text"] for chunk in chunks])
+    store = []
+    for chunk, vector in zip(chunks, vectors):
+        record = dict(chunk)
+        record["vector"] = vector
+        store.append(record)
+    return store
+
+
+def by_score(item):
+    return item[0]
+
+
+def search(store, question, top_k=2, environment=None):
+    query_vector = embed(["search_query: " + question])[0]
+    results = []
+    for record in store:
+        if environment is not None and record["environment"] != environment:
+            continue
+        score = cosine(query_vector, record["vector"])
+        results.append((score, record))
+    results.sort(key=by_score, reverse=True)
+    return results[:top_k]
+
+
+def show(title, results):
+    print(f"\n===== {title} =====")
+    for score, record in results:
+        print(f"{score:.3f}  [{record['environment']}]  {record['source']} > {record['section']}")
+
+
+store = build_store(CHUNKS)
+print(f"Stored {len(store)} records. Each vector has {len(store[0]['vector'])} numbers.")
+
+QUESTION = "Is Vault sealed? How do I check it's OK?"
+print(f"Question: {QUESTION}")
+show("No filter (search everything)", search(store, QUESTION))
+show("Filter first: environment = prod", search(store, QUESTION, environment="prod"))
