@@ -68,3 +68,38 @@ QUESTION = "Is Vault sealed? How do I check it's OK?"
 print(f"Question: {QUESTION}")
 show("No filter (search everything)", search(store, QUESTION))
 show("Filter first: environment = prod", search(store, QUESTION, environment="prod"))
+
+CHAT_MODEL = "qwen2.5:0.5b"
+USE_RULES = False
+
+RULES = (
+    "Answer ONLY from the context below. "
+    "If the answer is not there, say \"I don't know\". "
+    "Say which [number] you used.\n\n"
+)
+
+
+def build_prompt(question, results):
+    context = ""
+    for number, (score, record) in enumerate(results, start=1):
+        context += f"[{number}] ({record['source']} > {record['section']})\n{record['text']}\n\n"
+    if USE_RULES:
+        return RULES + f"CONTEXT:\n{context}QUESTION: {question}"
+    return f"CONTEXT:\n{context}QUESTION: {question}"
+
+
+def answer(prompt):
+    response = client.chat.completions.create(
+        model=CHAT_MODEL,
+        messages=[{"role": "user", "content": prompt}],
+        temperature=0,
+    )
+    return response.choices[0].message.content
+
+
+results = search(store, QUESTION, environment="prod")
+prompt = build_prompt(QUESTION, results)
+print(f"\n===== Augmented prompt (rules on: {USE_RULES}) =====")
+print(prompt)
+print(f"\n===== Answer from {CHAT_MODEL} =====")
+print(answer(prompt))
