@@ -64,13 +64,14 @@ def show(title, results):
 store = build_store(CHUNKS)
 print(f"Stored {len(store)} records. Each vector has {len(store[0]['vector'])} numbers.")
 
-QUESTION = "Is Vault sealed? How do I check it's OK?"
+# QUESTION = "Is Vault sealed? How do I check it's OK?"
+QUESTION = "How do I back up Vault?"
 print(f"Question: {QUESTION}")
 show("No filter (search everything)", search(store, QUESTION))
 show("Filter first: environment = prod", search(store, QUESTION, environment="prod"))
 
-CHAT_MODEL = "qwen2.5:0.5b"
-USE_RULES = False
+CHAT_MODEL = "qwen2.5:3b"
+USE_RULES = True
 
 RULES = (
     "Answer ONLY from the context below. "
