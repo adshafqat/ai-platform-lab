@@ -64,8 +64,8 @@ def show(title, results):
 store = build_store(CHUNKS)
 print(f"Stored {len(store)} records. Each vector has {len(store[0]['vector'])} numbers.")
 
-# QUESTION = "Is Vault sealed? How do I check it's OK?"
-QUESTION = "How do I back up Vault?"
+QUESTION = "Is Vault sealed? How do I check it's OK?"
+# QUESTION = "How do I back up Vault?"
 print(f"Question: {QUESTION}")
 show("No filter (search everything)", search(store, QUESTION))
 show("Filter first: environment = prod", search(store, QUESTION, environment="prod"))
@@ -104,3 +104,30 @@ print(f"\n===== Augmented prompt (rules on: {USE_RULES}) =====")
 print(prompt)
 print(f"\n===== Answer from {CHAT_MODEL} =====")
 print(answer(prompt))
+
+def build_messages(question, results):
+    context = ""
+    for number, (score, record) in enumerate(results, start=1):
+        context += f"[{number}] ({record['source']} > {record['section']})\n{record['text']}\n\n"
+    return [
+        {"role": "system", "content": RULES.strip()},
+        {"role": "user", "content": f"CONTEXT:\n{context}QUESTION: {question}"},
+    ]
+
+
+def answer_messages(messages):
+    response = client.chat.completions.create(
+        model=CHAT_MODEL,
+        messages=messages,
+        temperature=0,
+    )
+    return response.choices[0].message.content
+
+
+messages = build_messages(QUESTION, results)
+print("\n===== Messages (rules in the SYSTEM role) =====")
+for message in messages:
+    print(f"--- {message['role']} ---")
+    print(message["content"])
+print(f"\n===== Answer from {CHAT_MODEL} (rules in system role) =====")
+print(answer_messages(messages))
