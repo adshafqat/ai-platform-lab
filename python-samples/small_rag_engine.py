@@ -34,13 +34,40 @@ def embed(chunks):
     response = client.embeddings.create(model=EMBED_MODEL, input=chunks)
     return [item.embedding for item in response.data]
 
+def cosine(a, b):
+    a = np.array(a)
+    b = np.array(b)
+    return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+def by_score(item):
+    return item[0]
+
+# Reason I am passing chunk so it can map with vector in response
+def search(chunks, chunk_vectors, question, top_k=2):
+    results = []
+    for text, vector in zip(chunks, chunk_vectors):
+        score = cosine(question, vector)
+        results.append((score, text))
+        
+    results.sort(key=by_score, reverse=True)
+    return results[:top_k]
+
 chunks=convert_text_into_chunks(RUNBOOK)
 for chunk in chunks:
     print(f"{chunk}")
 
-vectors = embed(["search_document: " + chunk[0] for chunk in chunks])
+result_vectors = embed(["search_document: " + chunk for chunk in chunks])
 
-for vector in vectors:
+for vector in result_vectors:
     print(f"{len(vector)}")
 
-# I have calculated vector, the next step for me is to check what macthes with question and return that result.
+question_vector = embed([f"search_query: {QUESTION}"])[0]
+
+print(f"{len(question_vector)}")
+
+results = search(chunks,result_vectors,question_vector)
+
+for score, text in results:
+    print(f"[{score:.4f}] {text}")
+
+# pass this result by making this into rule, context and question to a model so it can generate proper results
