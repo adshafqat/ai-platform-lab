@@ -3,6 +3,7 @@ import logging, os, time
 from fastapi import FastAPI, HTTPException
 from openai import APIError, APITimeoutError, OpenAI
 from pydantic import BaseModel, Field
+from rag import router as rag_router
 
 # 12-factor: everything that differs per environment comes from env vars
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
@@ -17,6 +18,7 @@ log = logging.getLogger("ask-svc")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
 app = FastAPI(title="ask-svc", version="0.1.0")
+app.include_router(rag_router)
 
 SYSTEM = "You are a concise platform engineering assistant. If you are not sure, say so."
 

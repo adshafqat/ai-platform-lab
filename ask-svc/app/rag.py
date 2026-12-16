@@ -1,0 +1,133 @@
+import logging
+import math
+import os
+
+from fastapi import APIRouter, HTTPException
+from openai import OpenAI
+from pydantic import BaseModel, Field
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("ask-svc.rag")
+
+BASE_URL = os.getenv("RAG_BASE_URL", "http://localhost:11434/v1")
+EMBED_MODEL = os.getenv("RAG_EMBED_MODEL", "nomic-embed-text")
+CHAT_MODEL = os.getenv("RAG_CHAT_MODEL", "qwen2.5:3b")
+ENVIRONMENT = os.getenv("RAG_ENVIRONMENT", "prod")
+TOP_K = 2
+
+client = OpenAI(base_url=BASE_URL, api_key="ollama", timeout=120, max_retries=0)
+
+RULES = (
+    "Answer ONLY from the context below. "
+    "If the answer is not there, say \"I don't know\". "
+    "Say which [number] you used."
+)
+
+CHUNKS = [
+    {"source": "vault-prod-runbook.md", "section": "Check Vault health", "environment": "prod",
+     "text": "## Check Vault health\nRun vault status on vault-0 in the vault-prod namespace. Sealed should be false. If it is sealed, page the on-call key holders. Never restart the pod."},
+    {"source": "vault-dev-runbook.md", "section": "Check Vault health", "environment": "dev",
+     "text": "## Check Vault health\nRun vault status on vault-0 in the vault-dev namespace. Sealed should be false. If it is sealed, just delete the pod; dev data is throwaway."},
+    {"source": "vault-prod-runbook.md", "section": "Rotate the root token", "environment": "prod",
+     "text": "## Rotate the root token\nGenerate a quorum of unseal keys, then run vault operator generate-root -init and share the nonce with the key holders."},
+    {"source": "platform-prod-runbook.md", "section": "Pod keeps restarting", "environment": "prod",
+     "text": "## Pod keeps restarting\nRun oc describe pod and look for CrashLoopBackOff or OOMKilled. Check the last logs with oc logs --previous."},
+    {"source": "argocd-dev-notes.md", "section": "App out of sync", "environment": "dev",
+     "text": "## App out of sync\nIf an Argo CD app shows OutOfSync, check whether auto-sync is disabled, then sync it manually from the UI."},
+]
+
+STORE = []
+
+
+def embed(texts):
+    response = client.embeddings.create(model=EMBED_MODEL, input=texts)
+    return [item.embedding for item in response.data]
+
+
+def cosine(a, b):
+    dot = sum(x * y for x, y in zip(a, b))
+    return dot / (math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b)))
+
+
+def get_store():
+    if not STORE:
+        vectors = embed(["search_document: " + chunk["text"] for chunk in CHUNKS])
+        for chunk, vector in zip(CHUNKS, vectors):
+            record = dict(chunk)
+            record["vector"] = vector
+            STORE.append(record)
+        log.info("rag: store built with %d records", len(STORE))
+    return STORE
+
+
+def by_score(item):
+    return item[0]
+
+
+def search(question):
+    query_vector = embed(["search_query: " + question])[0]
+    results = []
+    for record in get_store():
+        if record["environment"] != ENVIRONMENT:
+            continue
+        results.append((cosine(query_vector, record["vector"]), record))
+    results.sort(key=by_score, reverse=True)
+    return results[:TOP_K]
+
+
+def build_messages(question, results):
+    context = ""
+    for number, (score, record) in enumerate(results, start=1):
+        context += f"[{number}] ({record['source']} > {record['section']})\n{record['text']}\n\n"
+    return [
+        {"role": "system", "content": RULES},
+        {"role": "user", "content": f"CONTEXT:\n{context}QUESTION: {question}"},
+    ]
+
+
+class RagRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=500)
+
+
+class RagResponse(BaseModel):
+    answer: str
+    sources: list[str]
+    environment: str
+
+
+router = APIRouter()
+
+
+@router.post("/v1/rag", response_model=RagResponse)
+def rag(request: RagRequest):
+    try:
+        results = search(request.question)
+    except Exception:
+        log.exception("rag: search failed")
+        raise HTTPException(status_code=503, detail="Search is unavailable. Try again later.")
+
+    if not results:
+        log.warning("rag: no '%s' documents found; check RAG_ENVIRONMENT and the labels", ENVIRONMENT)
+        return RagResponse(
+            answer=f"I don't have anything on that in the {ENVIRONMENT} documents.",
+            sources=[],
+            environment=ENVIRONMENT,
+        )
+
+    sources = [f"{record['source']} > {record['section']}" for score, record in results]
+    messages = build_messages(request.question, results)
+    if os.getenv("RAG_LOG_PROMPT") == "1":
+        log.info("rag: messages sent to the model: %s", messages)
+
+    try:
+        response = client.chat.completions.create(model=CHAT_MODEL, messages=messages, temperature=0)
+    except Exception:
+        log.exception("rag: model call failed")
+        raise HTTPException(status_code=502, detail="The model did not answer. Nothing was guessed.")
+
+    log.info("rag: environment=%s sources=%s", ENVIRONMENT, sources)
+    return RagResponse(
+        answer=response.choices[0].message.content,
+        sources=sources,
+        environment=ENVIRONMENT,
+    )
