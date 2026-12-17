@@ -107,11 +107,10 @@ def rag(request: RagRequest):
         raise HTTPException(status_code=503, detail="Search is unavailable. Try again later.")
 
     if not results:
-        log.warning("rag: no '%s' documents found; check RAG_ENVIRONMENT and the labels", ENVIRONMENT)
-        return RagResponse(
-            answer=f"I don't have anything on that in the {ENVIRONMENT} documents.",
-            sources=[],
-            environment=ENVIRONMENT,
+        log.error("no '%s' documents found; check RAG_ENVIRONMENT and the labels", ENVIRONMENT)
+        raise HTTPException(
+            status_code=503,
+            detail="No documents are configured for this environment. This is a server problem, not your question.",
         )
 
     sources = [f"{record['source']} > {record['section']}" for score, record in results]
