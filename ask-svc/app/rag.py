@@ -112,7 +112,7 @@ def rag(request: RagRequest):
             status_code=503,
             detail="No documents are configured for this environment. This is a server problem, not your question.",
         )
-
+ 
     sources = [f"{record['source']} > {record['section']}" for score, record in results]
     messages = build_messages(request.question, results)
     if os.getenv("RAG_LOG_PROMPT") == "1":
