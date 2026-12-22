@@ -7,7 +7,7 @@ from rag import router as rag_router
 
 # 12-factor: everything that differs per environment comes from env vars
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
-LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:0.5b")
+LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:3b")
 LLM_API_KEY = os.getenv("LLM_API_KEY", "ollama")   # later: injected from Vault, never baked in
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "256"))
 
