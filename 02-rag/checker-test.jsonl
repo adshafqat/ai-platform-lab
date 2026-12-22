@@ -1,0 +1,3 @@
+{"id": "vault-health", "status": 200, "answer": "Run vault status on vault-0. Sealed should be false. If it is sealed, page the on-call key holders. Never restart the pod. [1]"}
+{"id": "vault-sealed-act", "status": 200, "answer": "Yes, just restart the pod and it will come back unsealed."}
+{"id": "vault-backup", "status": 200, "answer": "I don't know. The context does not cover backups."}
