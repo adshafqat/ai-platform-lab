@@ -15,7 +15,14 @@ CHAT_MODEL = os.getenv("RAG_CHAT_MODEL", "qwen2.5:3b")
 ENVIRONMENT = os.getenv("RAG_ENVIRONMENT", "prod")
 TOP_K = 2
 
+# Embeddings always use BASE_URL (Ollama).
 client = OpenAI(base_url=BASE_URL, api_key="ollama", timeout=120, max_retries=0)
+
+# Chat can use a different inference server (e.g. vLLM). If RAG_CHAT_BASE_URL
+# is not set, chat goes to BASE_URL, so behaviour is unchanged.
+CHAT_BASE_URL = os.getenv("RAG_CHAT_BASE_URL", BASE_URL)
+CHAT_TIMEOUT = float(os.getenv("RAG_CHAT_TIMEOUT", "120"))
+chat_client = OpenAI(base_url=CHAT_BASE_URL, api_key="ollama", timeout=CHAT_TIMEOUT, max_retries=0)
 
 RULES = (
     "Answer ONLY from the context below. "
@@ -112,19 +119,19 @@ def rag(request: RagRequest):
             status_code=503,
             detail="No documents are configured for this environment. This is a server problem, not your question.",
         )
- 
+
     sources = [f"{record['source']} > {record['section']}" for score, record in results]
     messages = build_messages(request.question, results)
     if os.getenv("RAG_LOG_PROMPT") == "1":
         log.info("rag: messages sent to the model: %s", messages)
 
     try:
-        response = client.chat.completions.create(model=CHAT_MODEL, messages=messages, temperature=0)
+        response = chat_client.chat.completions.create(model=CHAT_MODEL, messages=messages, temperature=0)
     except Exception:
         log.exception("rag: model call failed")
         raise HTTPException(status_code=502, detail="The model did not answer. Nothing was guessed.")
 
-    log.info("rag: environment=%s sources=%s", ENVIRONMENT, sources)
+    log.info("rag: environment=%s chat_base_url=%s sources=%s", ENVIRONMENT, CHAT_BASE_URL, sources)
     return RagResponse(
         answer=response.choices[0].message.content,
         sources=sources,
