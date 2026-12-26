@@ -1,3 +1,7 @@
+# Start Ollama model for embadding RAG_CHAT_BASE_URL=http://localhost:8001/v1 RAG_CHAT_MODEL=Qwen/Qwen2.5-0.5B-Instruct uvicorn main:app --port 8000
+# Start vLLM using docker docker run --rm --name vllm   -p 8001:8000   --shm-size=4g   -v ~/.cache/huggingface:/root/.cache/huggingface   -e VLLM_CPU_KVCACHE_SPACE=2   -e VLLM_CPU_OMP_THREADS_BIND=0-2   vllm/vllm-openai-cpu:latest-x86_64   Qwen/Qwen2.5-0.5B-Instruct   --enforce-eager   --dtype bfloat16   --max-model-len 4096
+# Test with curl curl -s -X POST http://localhost:8000/v1/rag   -H "Content-Type: application/json"   -d '{"question": "Is Vault sealed? How do I check it is OK?"}' | python3 -m json.tool
+
 import logging
 import math
 import os
