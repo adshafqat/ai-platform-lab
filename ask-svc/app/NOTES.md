@@ -16,3 +16,9 @@ docker run --rm --name vllm   -p 8001:8000   --shm-size=4g   -v ~/.cache/hugging
 
 Test with curl 
 curl -s -X POST http://localhost:8000/v1/rag   -H "Content-Type: application/json"   -d '{"question": "Is Vault sealed? How do I check it is OK?"}' | python3 -m json.tool
+
+
+kind export kubeconfig --name ai-lab
+
+kubectl get nodes
+kubectl get pods
