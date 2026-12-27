@@ -40,12 +40,10 @@ def healthz():
 
 @app.get("/readyz")
 def readyz():
-    # readiness: "can I serve traffic?" (see the check question before copying this pattern)
-    try:
-        client.models.list()
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"LLM backend unreachable: {type(e).__name__}")
-    return {"status": "ready", "model": LLM_MODEL}
+    # Ready = this pod can take traffic. Only check things that differ between pods.
+    # Don't call the model server here: if it's down, every ask-svc pod would go
+    # NotReady at the same time. /v1/rag already fails closed with a 502 instead.
+    return {"status": "ready"}
 
 @app.post("/v1/ask", response_model=AskResponse)
 def ask(req: AskRequest):
